@@ -29,12 +29,19 @@ bool game::isConnected()
 
 vec3<float> game::getView()
 {
-	vec3<float> deltaAngles = *reinterpret_cast<vec3<float>*>(addr_deltaAngles);
-	vec3<float> cameraAngles = *reinterpret_cast<vec3<float>*>(addr_writeableAngles);
-	vec3<float> normalized;
+	vec3<float> normalized{};
 	pmove_t* pm = getPmoveCurrent();
 
-	if (!isSpectating()) {
+	if (isDemoPlaying()) {
+		constexpr int viewAnglesOffset = offsetof(playerState_t, ViewAngles) - offsetof(playerState_t, Velocity);
+		vec3<float> viewAngles = *reinterpret_cast<vec3<float>*>(addr_demovelo + viewAnglesOffset);
+		normalized.x = mm::normalise(viewAngles.x, 0.f, 360.f);
+		normalized.y = mm::normalise(viewAngles.y, 0.f, 360.f);
+		normalized.z = mm::normalise(viewAngles.z, 0.f, 360.f);
+	}
+	else if (!isSpectating()) {
+		vec3<float> deltaAngles = *reinterpret_cast<vec3<float>*>(addr_deltaAngles);
+		vec3<float> cameraAngles = *reinterpret_cast<vec3<float>*>(addr_writeableAngles);
 		normalized.x = mm::normalise(cameraAngles.x + deltaAngles.x, 0.f, 360.f);
 		normalized.y = mm::normalise(cameraAngles.y + deltaAngles.y, 0.f, 360.f);
 		normalized.z = mm::normalise(cameraAngles.z + deltaAngles.z, 0.f, 360.f);
