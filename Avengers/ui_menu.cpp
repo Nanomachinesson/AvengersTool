@@ -23,57 +23,54 @@ const std::array<ui_menu::MenuTabInfo, 9> ui_menu::kMenuTabs = {
 	MenuTabInfo{ "Demo Player", "Demo playback and batch controls.", &ui_menu::drawDemoPlayer },
 };
 
-namespace
+std::string ui_menu::ellipsizeText(const std::string& text, float availableWidth)
 {
-	std::string ellipsizeText(const std::string& text, float availableWidth)
-	{
-		if (ImGui::CalcTextSize(text.c_str()).x <= availableWidth) {
-			return text;
-		}
-
-		const std::string ellipsis = "...";
-		const float ellipsisWidth = ImGui::CalcTextSize(ellipsis.c_str()).x;
-		if (availableWidth <= ellipsisWidth) {
-			return ellipsis;
-		}
-
-		std::string result = text;
-		while (!result.empty() && ImGui::CalcTextSize(result.c_str()).x + ellipsisWidth > availableWidth) {
-			result.pop_back();
-		}
-		return result + ellipsis;
+	if (ImGui::CalcTextSize(text.c_str()).x <= availableWidth) {
+		return text;
 	}
 
-	void dragWindowIfHeld()
-	{
-		if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-			const ImVec2 pos = ImGui::GetWindowPos();
-			ImGui::SetWindowPos(ImVec2(pos.x + ImGui::GetIO().MouseDelta.x, pos.y + ImGui::GetIO().MouseDelta.y));
-		}
+	const std::string ellipsis = "...";
+	const float ellipsisWidth = ImGui::CalcTextSize(ellipsis.c_str()).x;
+	if (availableWidth <= ellipsisWidth) {
+		return ellipsis;
 	}
 
-	void drawSidebarDragArea()
-	{
-		const float available = ImGui::GetContentRegionAvail().y;
-		if (available > 0.f) {
-			ImGui::InvisibleButton("##sidebarDrag", ImVec2(-1.f, available));
-			dragWindowIfHeld();
-		}
+	std::string result = text;
+	while (!result.empty() && ImGui::CalcTextSize(result.c_str()).x + ellipsisWidth > availableWidth) {
+		result.pop_back();
 	}
+	return result + ellipsis;
+}
 
-	void saveIf(Avengers* hud, bool changed)
-	{
-		if (changed) {
-			hud->saveConfiguration();
-		}
+void ui_menu::dragWindowIfHeld()
+{
+	if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+		const ImVec2 pos = ImGui::GetWindowPos();
+		ImGui::SetWindowPos(ImVec2(pos.x + ImGui::GetIO().MouseDelta.x, pos.y + ImGui::GetIO().MouseDelta.y));
 	}
+}
 
-	void readonlyVec3(const std::string& label, const vec3<float>& value)
-	{
-		ImGui::TextUnformatted(label.c_str());
-		ImGui::TextDisabled("%.4f   %.4f   %.4f", value.x, value.y, value.z);
-		ImGui::Dummy(ImVec2(0.f, 10.f));
+void ui_menu::drawSidebarDragArea()
+{
+	const float available = ImGui::GetContentRegionAvail().y;
+	if (available > 0.f) {
+		ImGui::InvisibleButton("##sidebarDrag", ImVec2(-1.f, available));
+		dragWindowIfHeld();
 	}
+}
+
+void ui_menu::saveIf(Avengers* hud, bool changed)
+{
+	if (changed) {
+		hud->saveConfiguration();
+	}
+}
+
+void ui_menu::readonlyVec3(const std::string& label, const vec3<float>& value)
+{
+	ImGui::TextUnformatted(label.c_str());
+	ImGui::TextDisabled("%.4f   %.4f   %.4f", value.x, value.y, value.z);
+	ImGui::Dummy(ImVec2(0.f, 10.f));
 }
 
 bool ui_menu::fontCombo(const std::string& label, const std::string& desc, std::string* selected, const std::string& fallback)

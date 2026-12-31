@@ -9,173 +9,171 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace
+static constexpr float kSettingRowGap = 18.f;
+static constexpr float kGridGap = 16.f;
+static constexpr float kGridMinColumnWidth = 220.f;
+static constexpr float kCardPadding = 16.f;
+static constexpr float kCardGap = 14.f;
+
+static float gridColumnWidth = 0.f;
+static float cardMinimumHeight = 0.f;
+static bool tooltipsEnabled = true;
+
+static float lerp(float a, float b, float t)
 {
-	constexpr float kSettingRowGap = 18.f;
-	constexpr float kGridGap = 16.f;
-	constexpr float kGridMinColumnWidth = 220.f;
-	constexpr float kCardPadding = 16.f;
-	constexpr float kCardGap = 14.f;
+	return a + (b - a) * t;
+}
 
-	float gGridColumnWidth = 0.f;
-	float gCardMinimumHeight = 0.f;
-	bool gTooltipsEnabled = true;
+static ImVec4 lerp(const ImVec4& a, const ImVec4& b, float t)
+{
+	return ImVec4(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t), lerp(a.w, b.w, t));
+}
 
-	float lerp(float a, float b, float t)
-	{
-		return a + (b - a) * t;
+static float saturate(float v)
+{
+	return std::clamp(v, 0.f, 1.f);
+}
+
+static float currentCardWidth()
+{
+	const float avail = ImGui::GetContentRegionAvail().x;
+	if (gridColumnWidth > 1.f && gridColumnWidth < avail + 0.5f) {
+		return gridColumnWidth;
+	}
+	return avail;
+}
+
+static void finishSetting()
+{
+	const ImVec2 p = ImGui::GetCursorScreenPos();
+	ImGui::SetCursorScreenPos(ImVec2(p.x, p.y - ImGui::GetStyle().ItemSpacing.y + kSettingRowGap));
+}
+
+static float rightControlX(float controlW)
+{
+	return ImGui::GetCursorScreenPos().x + currentCardWidth() - 16.f - 16.f - controlW;
+}
+
+// Accepts a single finite number with optional surrounding whitespace; clamps into [minV, maxV].
+static bool tryParseBoundedFloat(const char* text, float minV, float maxV, bool integer, float* out)
+{
+	char* end = nullptr;
+	float value = std::strtof(text, &end);
+	if (end == text || !std::isfinite(value)) {
+		return false;
+	}
+	while (std::isspace(static_cast<unsigned char>(*end))) {
+		++end;
+	}
+	if (*end != '\0') {
+		return false;
+	}
+	if (integer) {
+		value = std::round(value);
+	}
+	*out = std::clamp(value, minV, maxV);
+	return true;
+}
+
+static bool pillToggle(const char* id, bool* value)
+{
+	const UiTheme& t = uiTheme();
+	const ImVec2 size(38.f, 20.f);
+	const float knob = 14.f;
+
+	ImGui::InvisibleButton(id, size);
+	const bool pressed = ImGui::IsItemClicked();
+	if (pressed) {
+		*value = !*value;
 	}
 
-	ImVec4 lerp(const ImVec4& a, const ImVec4& b, float t)
-	{
-		return ImVec4(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t), lerp(a.w, b.w, t));
+	const ImGuiID itemId = ImGui::GetItemID();
+	ImGuiStorage* storage = ImGui::GetStateStorage();
+	float target = 0.f;
+	if (*value) {
+		target = 1.f;
 	}
+	float anim = storage->GetFloat(itemId, target);
+	anim = lerp(anim, target, std::fmin(ImGui::GetIO().DeltaTime * 14.f, 1.f));
+	if (anim > 0.995f && target == 1.f) anim = 1.f;
+	if (anim < 0.005f && target == 0.f) anim = 0.f;
+	storage->SetFloat(itemId, anim);
 
-	float saturate(float v)
-	{
-		return std::clamp(v, 0.f, 1.f);
-	}
+	const ImVec2 pmin = ImGui::GetItemRectMin();
+	const ImVec2 pmax = ImGui::GetItemRectMax();
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	draw->AddRectFilled(pmin, pmax, uiCol32(lerp(t.toggleOff, t.accent, anim)), 10.f);
 
-	float currentCardWidth()
-	{
-		const float avail = ImGui::GetContentRegionAvail().x;
-		if (gGridColumnWidth > 1.f && gGridColumnWidth < avail + 0.5f) {
-			return gGridColumnWidth;
-		}
-		return avail;
-	}
+	const float pad = (size.y - knob) * 0.5f;
+	const float knobX = lerp(pmin.x + pad, pmax.x - pad - knob, anim);
+	const float knobY = pmin.y + pad;
+	draw->AddCircleFilled(ImVec2(knobX + knob * 0.5f, knobY + knob * 0.5f), knob * 0.5f, IM_COL32(255, 255, 255, 255));
+	return pressed;
+}
 
-	void finishSetting()
-	{
-		const ImVec2 p = ImGui::GetCursorScreenPos();
-		ImGui::SetCursorScreenPos(ImVec2(p.x, p.y - ImGui::GetStyle().ItemSpacing.y + kSettingRowGap));
-	}
-
-	float rightControlX(float controlW)
-	{
-		return ImGui::GetCursorScreenPos().x + currentCardWidth() - 16.f - 16.f - controlW;
-	}
-
-	// Accepts a single finite number with optional surrounding whitespace; clamps into [minV, maxV].
-	bool tryParseBoundedFloat(const char* text, float minV, float maxV, bool integer, float* out)
-	{
-		char* end = nullptr;
-		float value = std::strtof(text, &end);
-		if (end == text || !std::isfinite(value)) {
-			return false;
-		}
-		while (std::isspace(static_cast<unsigned char>(*end))) {
-			++end;
-		}
-		if (*end != '\0') {
-			return false;
-		}
-		if (integer) {
-			value = std::round(value);
-		}
-		*out = std::clamp(value, minV, maxV);
-		return true;
-	}
-
-	bool pillToggle(const char* id, bool* value)
-	{
-		const UiTheme& t = uiTheme();
-		const ImVec2 size(38.f, 20.f);
-		const float knob = 14.f;
-
-		ImGui::InvisibleButton(id, size);
-		const bool pressed = ImGui::IsItemClicked();
-		if (pressed) {
-			*value = !*value;
-		}
-
-		const ImGuiID itemId = ImGui::GetItemID();
-		ImGuiStorage* storage = ImGui::GetStateStorage();
-		float target = 0.f;
-		if (*value) {
-			target = 1.f;
-		}
-		float anim = storage->GetFloat(itemId, target);
-		anim = lerp(anim, target, std::fmin(ImGui::GetIO().DeltaTime * 14.f, 1.f));
-		if (anim > 0.995f && target == 1.f) anim = 1.f;
-		if (anim < 0.005f && target == 0.f) anim = 0.f;
-		storage->SetFloat(itemId, anim);
-
+static bool thinSlider(const char* id, float* value, float minV, float maxV)
+{
+	const UiTheme& t = uiTheme();
+	const float width = currentCardWidth() - 32.f;
+	ImGui::InvisibleButton(id, ImVec2(width, 16.f));
+	const float previousValue = *value;
+	const bool active = ImGui::IsItemActive();
+	if (active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
 		const ImVec2 pmin = ImGui::GetItemRectMin();
 		const ImVec2 pmax = ImGui::GetItemRectMax();
-		ImDrawList* draw = ImGui::GetWindowDrawList();
-		draw->AddRectFilled(pmin, pmax, uiCol32(lerp(t.toggleOff, t.accent, anim)), 10.f);
-
-		const float pad = (size.y - knob) * 0.5f;
-		const float knobX = lerp(pmin.x + pad, pmax.x - pad - knob, anim);
-		const float knobY = pmin.y + pad;
-		draw->AddCircleFilled(ImVec2(knobX + knob * 0.5f, knobY + knob * 0.5f), knob * 0.5f, IM_COL32(255, 255, 255, 255));
-		return pressed;
+		const float t01 = saturate((ImGui::GetIO().MousePos.x - pmin.x) / (pmax.x - pmin.x));
+		*value = minV + t01 * (maxV - minV);
 	}
 
-	bool thinSlider(const char* id, float* value, float minV, float maxV)
-	{
-		const UiTheme& t = uiTheme();
-		const float width = currentCardWidth() - 32.f;
-		ImGui::InvisibleButton(id, ImVec2(width, 16.f));
-		const float previousValue = *value;
-		const bool active = ImGui::IsItemActive();
-		if (active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-			const ImVec2 pmin = ImGui::GetItemRectMin();
-			const ImVec2 pmax = ImGui::GetItemRectMax();
-			const float t01 = saturate((ImGui::GetIO().MousePos.x - pmin.x) / (pmax.x - pmin.x));
-			*value = minV + t01 * (maxV - minV);
-		}
-
-		const ImVec2 pmin = ImGui::GetItemRectMin();
-		const ImVec2 pmax = ImGui::GetItemRectMax();
-		const float midY = (pmin.y + pmax.y) * 0.5f;
-		float span = maxV - minV;
-		if (span <= 0.f) {
-			span = 1.f;
-		}
-		const float t01 = saturate((*value - minV) / span);
-		const float knobX = pmin.x + t01 * (pmax.x - pmin.x);
-
-		ImDrawList* draw = ImGui::GetWindowDrawList();
-		draw->AddLine(ImVec2(pmin.x, midY), ImVec2(pmax.x, midY), uiCol32(t.toggleOff), 2.f);
-		draw->AddLine(ImVec2(pmin.x, midY), ImVec2(knobX, midY), uiCol32(t.accent), 2.f);
-		draw->AddRectFilled(ImVec2(knobX - 1.f, midY - 6.f), ImVec2(knobX + 1.f, midY + 6.f), uiCol32(t.text), 1.f);
-		return *value != previousValue;
+	const ImVec2 pmin = ImGui::GetItemRectMin();
+	const ImVec2 pmax = ImGui::GetItemRectMax();
+	const float midY = (pmin.y + pmax.y) * 0.5f;
+	float span = maxV - minV;
+	if (span <= 0.f) {
+		span = 1.f;
 	}
+	const float t01 = saturate((*value - minV) / span);
+	const float knobX = pmin.x + t01 * (pmax.x - pmin.x);
 
-	bool settingTextInputImpl(const std::string& label, const std::string& desc, const auto& drawInput)
-	{
-		ImGui::PushID(label.c_str());
-		ImGui::TextUnformatted(label.c_str());
-		ImGui::SetNextItemWidth(currentCardWidth() - 32.f);
-		const bool changed = drawInput();
-		uiw::tooltip(desc);
-		finishSetting();
-		ImGui::PopID();
-		return changed;
-	}
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	draw->AddLine(ImVec2(pmin.x, midY), ImVec2(pmax.x, midY), uiCol32(t.toggleOff), 2.f);
+	draw->AddLine(ImVec2(pmin.x, midY), ImVec2(knobX, midY), uiCol32(t.accent), 2.f);
+	draw->AddRectFilled(ImVec2(knobX - 1.f, midY - 6.f), ImVec2(knobX + 1.f, midY + 6.f), uiCol32(t.text), 1.f);
+	return *value != previousValue;
+}
+
+template <typename DrawInput>
+static bool settingTextInputImpl(const std::string& label, const std::string& desc, const DrawInput& drawInput)
+{
+	ImGui::PushID(label.c_str());
+	ImGui::TextUnformatted(label.c_str());
+	ImGui::SetNextItemWidth(currentCardWidth() - 32.f);
+	const bool changed = drawInput();
+	uiw::tooltip(desc);
+	finishSetting();
+	ImGui::PopID();
+	return changed;
 }
 
 namespace uiw
 {
 	void setTooltipsEnabled(bool enabled)
 	{
-		gTooltipsEnabled = enabled;
+		tooltipsEnabled = enabled;
 	}
 
 	void tooltip(const std::string& text)
 	{
-		if (gTooltipsEnabled && !text.empty()) {
+		if (tooltipsEnabled && !text.empty()) {
 			ImGui::SetItemTooltip("%s", text.c_str());
 		}
 	}
 
 	void beginGrid()
 	{
-		gGridColumnWidth = (ImGui::GetContentRegionAvail().x - kGridGap) * 0.5f;
-		if (gGridColumnWidth < kGridMinColumnWidth) {
-			gGridColumnWidth = 0.f;
+		gridColumnWidth = (ImGui::GetContentRegionAvail().x - kGridGap) * 0.5f;
+		if (gridColumnWidth < kGridMinColumnWidth) {
+			gridColumnWidth = 0.f;
 			return;
 		}
 		ImGui::BeginGroup();
@@ -183,7 +181,7 @@ namespace uiw
 
 	void nextGridColumn()
 	{
-		if (gGridColumnWidth <= 0.f) {
+		if (gridColumnWidth <= 0.f) {
 			return;
 		}
 		ImGui::EndGroup();
@@ -193,16 +191,16 @@ namespace uiw
 
 	void endGrid()
 	{
-		if (gGridColumnWidth > 0.f) {
+		if (gridColumnWidth > 0.f) {
 			ImGui::EndGroup();
 		}
-		gGridColumnWidth = 0.f;
+		gridColumnWidth = 0.f;
 	}
 
 	void beginCard(const std::string& id, float minimumHeight)
 	{
 		ImGui::PushID(id.c_str());
-		gCardMinimumHeight = minimumHeight;
+		cardMinimumHeight = minimumHeight;
 		if (minimumHeight > 0.f) {
 			ImGui::BeginGroup();
 		}
@@ -224,8 +222,8 @@ namespace uiw
 
 		ImVec2 rmin = ImGui::GetItemRectMin();
 		ImVec2 rmax = ImGui::GetItemRectMax();
-		if (gCardMinimumHeight > 0.f) {
-			const float fillerHeight = gCardMinimumHeight - (rmax.y - rmin.y) - ImGui::GetStyle().ItemSpacing.y;
+		if (cardMinimumHeight > 0.f) {
+			const float fillerHeight = cardMinimumHeight - (rmax.y - rmin.y) - ImGui::GetStyle().ItemSpacing.y;
 			if (fillerHeight > 0.f) {
 				ImGui::Dummy(ImVec2(0.f, fillerHeight));
 			}
@@ -245,7 +243,7 @@ namespace uiw
 		draw->ChannelsMerge();
 
 		ImGui::Dummy(ImVec2(0.f, kCardGap));
-		gCardMinimumHeight = 0.f;
+		cardMinimumHeight = 0.f;
 		ImGui::PopID();
 	}
 

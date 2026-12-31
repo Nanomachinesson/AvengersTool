@@ -134,6 +134,11 @@ private:
 
 	ImFont* lookupFont(const std::string& name) const;
 	bool fontCombo(const std::string& label, const std::string& desc, std::string* selected, const std::string& fallback);
+	std::string ellipsizeText(const std::string& text, float availableWidth);
+	void dragWindowIfHeld();
+	void drawSidebarDragArea();
+	void saveIf(Avengers* hud, bool changed);
+	void readonlyVec3(const std::string& label, const vec3<float>& value);
 	void drawGeneral(Avengers* hud);
 	void drawVelocity(Avengers* hud);
 	void drawJumpTarget(Avengers* hud);
